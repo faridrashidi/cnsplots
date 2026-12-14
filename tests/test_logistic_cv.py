@@ -161,9 +161,15 @@ def test_default_predictions_match_previous_nested_cross_val_predict(
     model = cns.LogisticModel(data, "event", ["score"], retain_estimators=True)
     model.fit()
     pipeline = clone(model.estimators[0][0])
+    c_values = np.logspace(-4, 4, 10)
+    param_grid = (
+        {"logisticregression__alpha": 1 / c_values}
+        if "logisticregression__alpha" in pipeline.get_params()
+        else {"logisticregression__C": c_values}
+    )
     previous_estimator = GridSearchCV(
         pipeline,
-        {"logisticregression__C": np.logspace(-4, 4, 10)},
+        param_grid,
         cv=5,
         scoring="roc_auc",
         error_score="raise",

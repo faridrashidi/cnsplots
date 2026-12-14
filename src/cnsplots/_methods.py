@@ -715,6 +715,7 @@ class LogisticModel:
         2. Outer CV holds out each row once. Within each outer
            training fold, inner CV tunes 10 values of C,
            logarithmically spaced from 1e-4 to 1e4, using ROC-AUC.
+           On scikit-learn 1.10 and later, this uses ``alpha = 1 / C``.
         3. Each inner fit learns Patsy encoding and standardization on its training
            rows only, followed by L1 logistic regression. The selected pipeline
            is refitted on the outer training rows to predict the outer held-out
@@ -789,10 +790,18 @@ class LogisticModel:
         df = self.data.reset_index(drop=True)
         all_results = []
         diagnostics: list[dict[str, Any]] = []
+        parameters = inspect.signature(LogisticRegression).parameters
         regularization_options: dict[str, Any] = (
             {"l1_ratio": 1}
-            if inspect.signature(LogisticRegression).parameters["l1_ratio"].default == 0
+            if parameters["l1_ratio"].default == 0
             else {"penalty": "l1"}
+        )
+        # Keep the original candidate order when ROC-AUC scores tie.
+        c_values = np.logspace(-4, 4, 10)
+        param_grid = (
+            {"logisticregression__alpha": 1 / c_values}
+            if "alpha" in parameters
+            else {"logisticregression__C": c_values}
         )
 
         if self.hue is None:
@@ -888,7 +897,7 @@ class LogisticModel:
                                     **regularization_options,
                                 ),
                             ),
-                            {"logisticregression__C": np.logspace(-4, 4, 10)},
+                            param_grid,
                             cv=inner,
                             scoring="roc_auc",
                             error_score="raise",
