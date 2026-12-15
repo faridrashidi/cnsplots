@@ -399,8 +399,11 @@ the intended positive event as 1 explicitly.
 
 Defaults use unshuffled stratified five-fold outer CV and five-fold inner CV.
 Inner CV tunes ten C values from 1e-4 to 1e4 by ROC-AUC for L1 logistic
-regression with the liblinear solver. With scikit-learn 1.10 and later,
-the search uses `alpha = 1 / C` to test the same values in the same order.
+regression. On scikit-learn 1.10 and later, `LogisticModel` uses `newton-cd`
+with `alpha = 1 / C` to test the same strengths in the same order. On earlier
+versions it uses `liblinear` with `C`. Only `liblinear` penalizes the intercept,
+so predictions can differ across versions.
+
 Patsy encoding and standardization are learned only from the training rows of
 each fit. Outer predictions cover every analyzed row once. Every training and
 validation partition needs both classes.

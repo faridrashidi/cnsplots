@@ -109,7 +109,6 @@ def test_logistic_model_uses_scaled_out_of_fold_predictions(
             assert classifier.l1_ratio == 1
         else:
             assert params["penalty"] == "l1"
-        assert classifier.solver == "liblinear"
         assert classifier.random_state == 42
         assert isinstance(estimator.cv, list)
         assert len(estimator.cv) == 5
@@ -117,10 +116,12 @@ def test_logistic_model_uses_scaled_out_of_fold_predictions(
         assert estimator.error_score == "raise"
         c_values = np.logspace(-4, 4, 10)
         if "alpha" in params:
+            assert classifier.solver == "newton-cd"
             np.testing.assert_array_equal(
                 estimator.param_grid["logisticregression__alpha"], 1 / c_values
             )
         else:
+            assert classifier.solver == "liblinear"
             np.testing.assert_array_equal(
                 estimator.param_grid["logisticregression__C"], c_values
             )
