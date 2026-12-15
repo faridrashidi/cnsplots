@@ -157,7 +157,7 @@ Some dependencies require compilation. Ensure you have the necessary build tools
 
 - **macOS**: Install Xcode Command Line Tools: `xcode-select --install`
 - **Linux**: Install build essentials: `sudo apt-get install build-essential`
-- **Windows**: Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+- **Windows**: Install [Build Tools for Visual Studio](https://visualstudio.microsoft.com/downloads/)
 
 ### Conflicts with existing packages
 

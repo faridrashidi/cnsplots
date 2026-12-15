@@ -104,19 +104,27 @@ def test_logistic_model_uses_scaled_out_of_fold_predictions(
         assert design.formula == "score"
         assert isinstance(scaler, StandardScaler)
         assert isinstance(classifier, LogisticRegression)
-        if classifier.penalty == "deprecated":
+        params = classifier.get_params()
+        if "penalty" not in params or params["penalty"] == "deprecated":
             assert classifier.l1_ratio == 1
         else:
-            assert classifier.penalty == "l1"
-        assert classifier.solver == "liblinear"
+            assert params["penalty"] == "l1"
         assert classifier.random_state == 42
         assert isinstance(estimator.cv, list)
         assert len(estimator.cv) == 5
         assert estimator.scoring == "roc_auc"
         assert estimator.error_score == "raise"
-        np.testing.assert_array_equal(
-            estimator.param_grid["logisticregression__C"], np.logspace(-4, 4, 10)
-        )
+        c_values = np.logspace(-4, 4, 10)
+        if "alpha" in params:
+            assert classifier.solver == "newton-cd"
+            np.testing.assert_array_equal(
+                estimator.param_grid["logisticregression__alpha"], 1 / c_values
+            )
+        else:
+            assert classifier.solver == "liblinear"
+            np.testing.assert_array_equal(
+                estimator.param_grid["logisticregression__C"], c_values
+            )
 
 
 @pytest.mark.parametrize("formula", ["score", 'Q("score") + C(group)', "I(score ** 2)"])

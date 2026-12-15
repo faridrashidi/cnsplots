@@ -505,8 +505,9 @@ class LogisticModel:
         overlap is rejected. This is separate from ``hue``, which fits separate
         analyses.
     random_state : int or None, default: 42
-        Seed for the logistic solver and AUC bootstrap. Configure shuffling and
-        its seed on supplied splitters themselves. None permits nondeterminism.
+        Seed for the AUC bootstrap and the liblinear solver on older versions
+        of scikit-learn. Configure shuffling and its seed on supplied splitters
+        themselves. None permits nondeterminism.
     retain_estimators : bool, default: False
         Retain the selected pipeline from each outer fold for successful
         analyses. No additional model is fitted on the full dataset.
@@ -559,9 +560,9 @@ class LogisticModel:
     dependent observations or uncertainty in the entire retraining and model
     selection procedure requires a study-specific resampling design.
 
-    Models use the liblinear solver optimized for L1 regularization and are
-    scored using ROC-AUC during cross-validation. See :meth:`fit` for the
-    preprocessing boundaries and supported formula behavior.
+    Models use L1 regularization with the newton-cd solver on scikit-learn
+    1.10 and later and liblinear on earlier versions. See :meth:`fit` for
+    the preprocessing boundaries and supported formula behavior.
 
     AUC interpretation:
     - AUC = 1.0: Perfect discrimination
@@ -715,11 +716,12 @@ class LogisticModel:
         2. Outer CV holds out each row once. Within each outer
            training fold, inner CV tunes 10 values of C,
            logarithmically spaced from 1e-4 to 1e4, using ROC-AUC.
+           On scikit-learn 1.10 and later, this uses ``alpha = 1 / C``.
         3. Each inner fit learns Patsy encoding and standardization on its training
            rows only, followed by L1 logistic regression. The selected pipeline
            is refitted on the outer training rows to predict the outer held-out
            rows. Defaults use unshuffled stratified 5-fold CV at both levels
-           and a solver seed of 42. Feasibility is checked against the actual
+           and ``random_state=42``. Feasibility is checked against the actual
            partitions after predictor exclusions.
         4. AUC is computed from all out-of-fold predictions, not averaged over
            folds or bootstrap replicates. For the nominal 95% interval, 1000
@@ -789,10 +791,18 @@ class LogisticModel:
         df = self.data.reset_index(drop=True)
         all_results = []
         diagnostics: list[dict[str, Any]] = []
+        parameters = inspect.signature(LogisticRegression).parameters
         regularization_options: dict[str, Any] = (
             {"l1_ratio": 1}
-            if inspect.signature(LogisticRegression).parameters["l1_ratio"].default == 0
+            if parameters["l1_ratio"].default == 0
             else {"penalty": "l1"}
+        )
+        # Keep the original candidate order when ROC-AUC scores tie.
+        c_values = np.logspace(-4, 4, 10)
+        solver, param_grid = (
+            ("newton-cd", {"logisticregression__alpha": 1 / c_values})
+            if "alpha" in parameters
+            else ("liblinear", {"logisticregression__C": c_values})
         )
 
         if self.hue is None:
@@ -883,12 +893,12 @@ class LogisticModel:
                                 _LogisticDesign(var),
                                 StandardScaler(),
                                 LogisticRegression(
-                                    solver="liblinear",
+                                    solver=solver,
                                     random_state=self.random_state,
                                     **regularization_options,
                                 ),
                             ),
-                            {"logisticregression__C": np.logspace(-4, 4, 10)},
+                            param_grid,
                             cv=inner,
                             scoring="roc_auc",
                             error_score="raise",
