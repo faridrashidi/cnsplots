@@ -191,8 +191,6 @@ def _export_and_render(
                 command, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30
             )
         else:
-            # Some Chrome builds stay alive after --screenshot completes. Reap this
-            # isolated browser as soon as a complete PNG is available.
             with subprocess.Popen(
                 command,
                 stdout=log,
@@ -202,6 +200,8 @@ def _export_and_render(
                 deadline = time.monotonic() + 30
                 try:
                     while time.monotonic() < deadline:
+                        # Check the PNG after polling so we catch Chrome's final write.
+                        returncode = process.poll()
                         if rendered.exists():
                             try:
                                 with Image.open(rendered) as image:
@@ -209,16 +209,17 @@ def _export_and_render(
                                 break
                             except (OSError, SyntaxError):
                                 pass
-                        assert process.poll() is None, (
-                            "Chrome exited without a screenshot"
-                        )
+                        assert returncode is None, "Chrome exited without a screenshot"
                         time.sleep(0.1)
                     else:
                         raise AssertionError(
                             "Chrome did not produce a screenshot within 30s"
                         )
                 finally:
-                    if process.poll() is None:
+                    # Let Chrome exit normally. Some builds stay open after capture.
+                    try:
+                        process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
                         if os.name == "posix":
                             with suppress(ProcessLookupError):
                                 os.killpg(process.pid, signal.SIGKILL)
@@ -230,7 +231,7 @@ def _export_and_render(
                                 check=False,
                                 timeout=10,
                             )
-                    process.wait()
+                        process.wait()
     with Image.open(rendered) as image:
         pixels = image.convert("RGBA")
         if size is not None:
